@@ -1,5 +1,17 @@
 // Copyright © 2025 Apple Inc.
 
+// Maxima that keep a NaN, so a NaN input makes the result NaN instead of
+// being skipped when the remaining maximum is infinite.
+template <typename T>
+METAL_FUNC T nan_max(T a, T b) {
+  return (a < b || b != b) ? b : a;
+}
+
+template <typename T>
+METAL_FUNC T simd_nan_max(T x) {
+  return simd_any(x != x) ? static_cast<T>(NAN) : simd_max(x);
+}
+
 template <typename T, typename AccT = float, int N_READS = 4>
 [[kernel]] void logsumexp(
     const device T* in,
@@ -38,15 +50,15 @@ template <typename T, typename AccT = float, int N_READS = 4>
   // Get the max
   AccT maxval = Limits<AccT>::finite_min;
   for (int i = 0; i < N_READS; i++) {
-    maxval = (maxval < ld[i]) ? ld[i] : maxval;
+    maxval = nan_max(maxval, ld[i]);
   }
-  maxval = simd_max(maxval);
+  maxval = simd_nan_max(maxval);
   if (simd_lane_id == 0) {
     local_max[simd_group_id] = maxval;
   }
   threadgroup_barrier(mem_flags::mem_threadgroup);
   if (simd_group_id == 0) {
-    maxval = simd_max(local_max[simd_lane_id]);
+    maxval = simd_nan_max(local_max[simd_lane_id]);
     if (simd_lane_id == 0) {
       local_max[0] = maxval;
     }
@@ -109,7 +121,7 @@ template <typename T, typename AccT = float, int N_READS = 4>
     }
     prevmax = maxval;
     for (int i = 0; i < N_READS; i++) {
-      maxval = (maxval < vals[i]) ? vals[i] : maxval;
+      maxval = nan_max(maxval, vals[i]);
     }
     normalizer *= fast::exp(prevmax - maxval);
     for (int i = 0; i < N_READS; i++) {
@@ -117,7 +129,7 @@ template <typename T, typename AccT = float, int N_READS = 4>
     }
   }
   prevmax = maxval;
-  maxval = simd_max(maxval);
+  maxval = simd_nan_max(maxval);
   normalizer *= fast::exp(prevmax - maxval);
   normalizer = simd_sum(normalizer);
 
@@ -126,7 +138,7 @@ template <typename T, typename AccT = float, int N_READS = 4>
     local_max[simd_group_id] = maxval;
   }
   threadgroup_barrier(mem_flags::mem_threadgroup);
-  maxval = simd_max(local_max[simd_lane_id]);
+  maxval = simd_nan_max(local_max[simd_lane_id]);
   normalizer *= fast::exp(prevmax - maxval);
   if (simd_lane_id == 0) {
     local_normalizer[simd_group_id] = normalizer;

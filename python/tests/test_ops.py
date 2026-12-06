@@ -1014,6 +1014,32 @@ class TestOps(mlx_tests.MLXTestCase):
         x = mx.broadcast_to(mx.random.uniform(shape=(2, 1, 8)), (2, 2, 8))
         self.assertTrue(mx.allclose(mx.logsumexp(x), logsumexp(x)))
 
+    def test_logsumexp_nan(self):
+        # A NaN makes the result NaN, even when the other values reach an
+        # infinite maximum. Cover short rows and rows long enough for the
+        # looped kernel, and a NaN before and after the infinity.
+        for inf in [math.inf, -math.inf]:
+            for size in [2, 7, 33, 4100]:
+                for nan_index in [0, size - 1]:
+                    x = [1.0] * size
+                    x[nan_index] = math.nan
+                    x[(nan_index + size // 2) % size] = inf
+                    for dtype in [mx.float32, mx.float16, mx.bfloat16]:
+                        a = mx.array(x, dtype=dtype)
+                        out = mx.logsumexp(a, axis=-1)
+                        self.assertTrue(
+                            math.isnan(out.item()), (inf, size, nan_index, dtype)
+                        )
+
+        # The reduction over a leading axis already returned NaN; both paths
+        # agree now.
+        a = mx.array([[math.nan, math.inf], [1.0, 2.0]])
+        self.assertTrue(
+            np.array_equal(
+                mx.logsumexp(a, axis=-1), mx.logsumexp(a.T, axis=0), equal_nan=True
+            )
+        )
+
     def test_logsumexp_shape(self):
         # A reduction over all axes with keepdims=False must yield a scalar
         # array (), consistent with every other reduction (sum, prod, max, ...).

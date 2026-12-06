@@ -20,6 +20,15 @@ namespace cu {
 
 namespace cg = cooperative_groups;
 
+// A maximum that keeps a NaN, so a NaN input makes the result NaN instead of
+// being skipped when the remaining maximum is infinite.
+template <typename T>
+struct NanMax {
+  __device__ T operator()(T a, T b) const {
+    return (a < b || b != b) ? b : a;
+  }
+};
+
 template <typename T>
 inline __device__ T softmax_exp(T x) {
   // Softmax doesn't need high precision exponential cause x is gonna be in
@@ -35,7 +44,7 @@ __global__ void logsumexp(const T* in, T* out, int axis_size) {
 
   in += grid.block_rank() * axis_size;
 
-  cg::greater<AccT> max_op;
+  NanMax<AccT> max_op;
   cg::plus<AccT> plus_op;
 
   // Thread reduce.

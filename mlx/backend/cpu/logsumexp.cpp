@@ -44,9 +44,16 @@ void logsumexp(const array& in, array& out, Stream stream) {
         s -= N;
       }
 
+      // Keep a NaN as the maximum, so the result is NaN rather than the
+      // infinity shortcut below. The horizontal max and std::max skip it.
       AccT maximum = max(vmaximum);
+      if (sum(select(isnan(vmaximum), Simd<AccT, N>(1), Simd<AccT, N>(0))) >
+          0) {
+        maximum = std::numeric_limits<AccT>::quiet_NaN();
+      }
       while (s-- > 0) {
-        maximum = std::max(maximum, static_cast<AccT>(*current_in_ptr));
+        AccT val = static_cast<AccT>(*current_in_ptr);
+        maximum = (val > maximum || std::isnan(val)) ? val : maximum;
         current_in_ptr++;
       }
 
