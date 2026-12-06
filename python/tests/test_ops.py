@@ -1202,6 +1202,16 @@ class TestOps(mlx_tests.MLXTestCase):
         expected = c / np.abs(c)
         self.assertTrue(np.allclose(result, expected))
 
+        # NaN stays NaN. Repeat the values so both the vectorized and the
+        # scalar loops see them.
+        values = [np.nan, -np.inf, np.inf, -0.0, 0.0, -2.5, 3.0]
+        a_np = np.array(values * 5, dtype=np.float32)
+        for dtype in [mx.float32, mx.float16, mx.bfloat16]:
+            result = mx.sign(mx.array(a_np).astype(dtype)).astype(mx.float32)
+            self.assertTrue(
+                np.array_equal(result, np.sign(a_np), equal_nan=True), dtype
+            )
+
     def test_signbit(self):
         a = mx.array([0.0, -0.0, 1.0, -1.0, np.inf, -np.inf, np.nan, -np.nan])
         result = mx.signbit(a)

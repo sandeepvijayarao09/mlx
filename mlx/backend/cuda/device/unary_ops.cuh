@@ -270,8 +270,15 @@ struct Sign {
         return x / Abs()(x);
       }
     } else if constexpr (cuda::std::is_same_v<T, __nv_bfloat16>) {
+      if (x != x) {
+        return x;
+      }
       return static_cast<float>((x > T(0.f)) - (x < T(0.f)));
     } else {
+      // Keep NaN as NaN. The comparison is always false for integers.
+      if (x != x) {
+        return x;
+      }
       return (x > T(0)) - (x < T(0));
     }
   }

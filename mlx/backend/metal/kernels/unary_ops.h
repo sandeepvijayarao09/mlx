@@ -316,6 +316,10 @@ struct Sigmoid {
 struct Sign {
   template <typename T>
   T operator()(T x) thread {
+    // Keep NaN as NaN. The comparison is always false for integers.
+    if (x != x) {
+      return x;
+    }
     return (x > T(0)) - (x < T(0));
   };
   uint32_t operator()(uint32_t x) thread {
